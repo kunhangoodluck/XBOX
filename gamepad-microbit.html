@@ -77,6 +77,8 @@
     <h2>3. 遊戲手把</h2>
     <div class="row"><span class="dot" id="dotGp"></span><span id="txtGp">尚未偵測到手把（請先按手把上任一顆按鈕）</span></div>
     <div class="keys" id="keys"></div>
+    <div class="row" style="font-size:13px;color:#555">搖桿數值：<span id="txtAxes">—</span></div>
+    <div class="row" style="font-size:13px;color:#555">備用方向：Y＝上、A＝下、X＝左、B＝右（十字鍵被 iPad 搶走時用）</div>
     <div class="muted" style="margin-top:8px">十字鍵或左搖桿控制方向，放開就送「停止」。</div>
   </div>
 
@@ -356,6 +358,11 @@
     if (pressed(b[13])) return 'D';
     if (pressed(b[14])) return 'L';
     if (pressed(b[15])) return 'R';
+    // 備用：右邊四顆鍵當方向（Y 上、A 下、X 左、B 右）
+    if (pressed(b[3])) return 'U';
+    if (pressed(b[0])) return 'D';
+    if (pressed(b[2])) return 'L';
+    if (pressed(b[1])) return 'R';
     var x = gp.axes[0] || 0, y = gp.axes[1] || 0;
     if (Math.abs(x) < STICK_DEADZONE && Math.abs(y) < STICK_DEADZONE) return 'S';
     if (Math.abs(x) > Math.abs(y)) return x > 0 ? 'R' : 'L';
@@ -378,7 +385,10 @@
           var el = $('key' + j);
           if (el) el.classList.toggle('on', pressed(gp.buttons[j]));
         }
-        var dir = readDirection(gp);
+        var ax = [];
+        for (var a = 0; a < gp.axes.length; a++) ax.push((gp.axes[a] || 0).toFixed(2));
+        $('txtAxes').textContent = ax.join(' , ') || '（沒有搖桿軸）';
+        var dir = kbCmd || readDirection(gp);
         if (dir !== gpCmd) {
           gpCmd = dir;
           if (padCmd === null) queueCmd(dir);
@@ -391,6 +401,29 @@
     requestAnimationFrame(poll);
   }
   requestAnimationFrame(poll);
+
+  // ---- 方向鍵（iPad 把手把十字鍵轉成鍵盤方向鍵時）----
+  var kbCmd = null;
+  var KEYMAP = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' };
+  document.body.setAttribute('tabindex', '-1');
+  function grabFocus() {
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
+    document.body.focus();
+  }
+  document.addEventListener('pointerdown', function (e) { if (e.target === document.body || e.target.tagName === 'MAIN' || e.target.tagName === 'DIV') grabFocus(); });
+  window.addEventListener('load', grabFocus);
+  window.addEventListener('keydown', function (e) {
+    var c = KEYMAP[e.key];
+    if (!c) return;
+    e.preventDefault();
+    if (kbCmd !== c) { kbCmd = c; log('收到鍵盤方向鍵：' + e.key); if (padCmd === null) queueCmd(c); gpCmd = c; }
+  }, true);
+  window.addEventListener('keyup', function (e) {
+    if (!KEYMAP[e.key]) return;
+    e.preventDefault();
+    kbCmd = null;
+    if (padCmd === null) { queueCmd('S'); gpCmd = 'S'; }
+  }, true);
 
   // ---- 按鈕 ----
   $('btnConnect').addEventListener('click', connect);
