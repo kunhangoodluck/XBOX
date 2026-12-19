@@ -56,7 +56,7 @@
 </style>
 </head>
 <body>
-<h1>🎮 手把 → iPad → micro:bit 測試版</h1>
+<h1>🎮 手把 → iPad → micro:bit 測試版 <span style="font-size:14px;font-weight:normal;color:#888">v0.2（2026-12-19）</span></h1>
 
 <div class="grid">
   <!-- 狀態與連線 -->
@@ -152,6 +152,7 @@
   setDot('dotGpApi', hasGp ? 'ok' : 'bad');
   $('txtGpApi').textContent = hasGp ? '支援讀手把功能 ✔' : '這個瀏覽器不支援讀手把（仍可用備援按鈕測藍牙）';
 
+  log('版本：v0.2（2026-12-19）');
   log('網址：' + location.protocol + '//' + location.host + location.pathname);
   log('isSecureContext = ' + secure);
   log('navigator.bluetooth = ' + (hasBt ? '有' : '沒有'));
