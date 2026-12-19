@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>手把控制 micro:bit 測試版</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: #f3f6fb; color: #1d2433;
+  }
+  h1 { font-size: 26px; margin: 4px 0 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: #fff; border-radius: 16px; padding: 16px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+  }
+  .card h2 { font-size: 20px; margin: 0 0 10px; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 18px; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; background: #c7ccd6; flex: none; }
+  .dot.ok { background: #22a559; }
+  .dot.bad { background: #e0453a; }
+  .dot.wait { background: #f0a020; }
+  button {
+    font-size: 22px; font-weight: 700; border: none; border-radius: 14px;
+    padding: 16px 20px; cursor: pointer; touch-action: manipulation;
+  }
+  .btn-main { background: #2f6fea; color: #fff; width: 100%; }
+  .btn-main:disabled { background: #9db6e8; }
+  .btn-sub { background: #e6eaf2; color: #1d2433; width: 100%; margin-top: 10px; }
+  .big-cmd {
+    font-size: 64px; font-weight: 800; text-align: center; padding: 10px 0;
+    min-height: 96px; letter-spacing: 2px;
+  }
+  .pad {
+    display: grid; grid-template-columns: repeat(3, 96px); grid-template-rows: repeat(3, 96px);
+    gap: 10px; justify-content: center; margin-top: 8px;
+  }
+  .pad button { font-size: 40px; padding: 0; background: #dfe7f7; color: #1d2433; user-select: none; -webkit-user-select: none; }
+  .pad button.active { background: #2f6fea; color: #fff; }
+  .pad .stop { font-size: 22px; background: #ffe1df; }
+  .keys { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .key { padding: 6px 10px; border-radius: 8px; background: #eef1f6; font-size: 16px; min-width: 44px; text-align: center; }
+  .key.on { background: #22a559; color: #fff; }
+  #log {
+    height: 220px; overflow-y: auto; background: #10151f; color: #b7f5c5;
+    font: 14px/1.45 Menlo, Consolas, monospace; padding: 10px; border-radius: 10px; white-space: pre-wrap;
+  }
+  details { margin-top: 14px; }
+  summary { font-size: 18px; font-weight: 700; cursor: pointer; }
+  ol li { margin: 6px 0; font-size: 16px; line-height: 1.5; }
+  .muted { color: #667085; font-size: 15px; }
+</style>
+</head>
+<body>
+<h1>🎮 手把 → iPad → micro:bit 測試版</h1>
+
+<div class="grid">
+  <!-- 狀態與連線 -->
+  <div class="card">
+    <h2>1. 環境檢查</h2>
+    <div class="row"><span class="dot" id="dotSecure"></span><span id="txtSecure">檢查中…</span></div>
+    <div class="row"><span class="dot" id="dotBt"></span><span id="txtBt">檢查中…</span></div>
+    <div class="row"><span class="dot" id="dotGpApi"></span><span id="txtGpApi">檢查中…</span></div>
+
+    <h2 style="margin-top:16px">2. 連線 micro:bit</h2>
+    <div class="row"><span class="dot" id="dotMb"></span><span id="txtMb">尚未連線</span></div>
+    <button class="btn-main" id="btnConnect">🔗 連線 micro:bit</button>
+    <button class="btn-sub" id="btnDisconnect" disabled>中斷連線</button>
+  </div>
+
+  <!-- 手把 -->
+  <div class="card">
+    <h2>3. 遊戲手把</h2>
+    <div class="row"><span class="dot" id="dotGp"></span><span id="txtGp">尚未偵測到手把（請先按手把上任一顆按鈕）</span></div>
+    <div class="keys" id="keys"></div>
+    <div class="muted" style="margin-top:8px">十字鍵或左搖桿控制方向，放開就送「停止」。</div>
+  </div>
+
+  <!-- 目前指令 + 備援按鈕 -->
+  <div class="card">
+    <h2>4. 目前送出的指令</h2>
+    <div class="big-cmd" id="bigCmd">—</div>
+    <div class="muted" style="text-align:center">備援按鈕：讀不到手把時，用手指按住這些鍵也能測藍牙</div>
+    <div class="pad" id="pad">
+      <span></span><button data-cmd="U">⬆️</button><span></span>
+      <button data-cmd="L">⬅️</button><button data-cmd="S" class="stop">停止</button><button data-cmd="R">➡️</button>
+      <span></span><button data-cmd="D">⬇️</button><span></span>
+    </div>
+  </div>
+
+  <!-- 偵錯紀錄 -->
+  <div class="card">
+    <h2>5. 偵錯紀錄</h2>
+    <div id="log"></div>
+    <button class="btn-sub" id="btnClear">清除紀錄</button>
+  </div>
+</div>
+
+<details>
+  <summary>📋 測試步驟（點開）</summary>
+  <ol>
+    <li>micro:bit 先燒錄「藍牙 UART」測試程式，開機後螢幕顯示 ✕（等待連線）。</li>
+    <li>在 iPad「設定 → 藍牙」配對遊戲手把（PS：按住 PS + Share；Xbox：按住配對鍵）。<b>micro:bit 不要在這裡配對。</b></li>
+    <li>用 <b>Bluefy</b> 瀏覽器打開這個網頁（要用 https 網址）。</li>
+    <li>按「🔗 連線 micro:bit」，在清單選「BBC micro:bit [xxxxx]」→ 配對。micro:bit 會顯示 ✔。</li>
+    <li>先按下面的備援箭頭，micro:bit 應顯示對應箭頭 → 證明藍牙這段通了。</li>
+    <li>再按手把任一鍵讓網頁偵測到手把，用十字鍵/左搖桿操作 → 證明手把這段也通了。</li>
+  </ol>
+</details>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---- Nordic UART（micro:bit 藍牙 UART）----
+  var UART_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+  var UART_CHAR_A  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+  var UART_CHAR_B  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+  var CMD_LABEL = { U: '⬆️ U', D: '⬇️ D', L: '⬅️ L', R: '➡️ R', S: '⏹ S' };
+  var STICK_DEADZONE = 0.5;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var logBox = $('log');
+
+  function log(msg) {
+    var t = new Date();
+    var ts = ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) + ':' + ('0' + t.getSeconds()).slice(-2);
+    logBox.textContent += '[' + ts + '] ' + msg + '\n';
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+  function setDot(id, state) {
+    var d = $(id);
+    d.className = 'dot' + (state ? ' ' + state : '');
+  }
+
+  // ---- 環境檢查 ----
+  var hasBt = !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+  var hasGp = typeof navigator.getGamepads === 'function';
+  var secure = window.isSecureContext === true;
+
+  setDot('dotSecure', secure ? 'ok' : 'bad');
+  $('txtSecure').textContent = secure ? '安全連線（https）✔' : '不是 https：網頁藍牙不能用，請改用 https 網址';
+  setDot('dotBt', hasBt ? 'ok' : 'bad');
+  $('txtBt').textContent = hasBt ? '支援網頁藍牙 ✔' : '不支援網頁藍牙（Safari 不行，請用 Bluefy 開）';
+  setDot('dotGpApi', hasGp ? 'ok' : 'bad');
+  $('txtGpApi').textContent = hasGp ? '支援讀手把功能 ✔' : '這個瀏覽器不支援讀手把（仍可用備援按鈕測藍牙）';
+
+  log('網址：' + location.protocol + '//' + location.host + location.pathname);
+  log('isSecureContext = ' + secure);
+  log('navigator.bluetooth = ' + (hasBt ? '有' : '沒有'));
+  log('navigator.getGamepads = ' + (hasGp ? '有' : '沒有'));
+  log('瀏覽器：' + navigator.userAgent);
+
+  // ---- 藍牙連線 ----
+  var device = null;
+  var rxChar = null;          // 網頁 → micro:bit（有 write 屬性的那個）
+  var notifyChar = null;      // micro:bit → 網頁（indicate/notify）
+  var writing = false;
+  var pendingCmd = null;      // 只保留最新一個要送的指令
+  var lastSentCmd = null;
+
+  function setMbStatus(state, text) {
+    setDot('dotMb', state);
+    $('txtMb').textContent = text;
+  }
+
+  function onDisconnected() {
+    log('micro:bit 已斷線');
+    rxChar = null; notifyChar = null; writing = false; pendingCmd = null; lastSentCmd = null;
+    setMbStatus('bad', '已斷線（可再按連線）');
+    $('btnConnect').disabled = !hasBt;
+    $('btnDisconnect').disabled = true;
+  }
+
+  function pickChars(chars) {
+    var w = null, n = null;
+    chars.forEach(function (c) {
+      var p = c.properties;
+      log('特徵值 ' + c.uuid.slice(0, 8) + '：write=' + p.write + ' writeNoResp=' + p.writeWithoutResponse +
+          ' notify=' + p.notify + ' indicate=' + p.indicate);
+      if (!w && (p.write || p.writeWithoutResponse)) w = c;
+      if (!n && (p.notify || p.indicate)) n = c;
+    });
+    return { write: w, notify: n };
+  }
+
+  async function connect() {
+    if (!hasBt) { log('沒有網頁藍牙，無法連線。請用 Bluefy 打開 https 網址。'); return; }
+    try {
+      $('btnConnect').disabled = true;
+      setMbStatus('wait', '選擇裝置中…');
+      log('開啟裝置清單（篩選 BBC micro:bit）…');
+      device = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: 'BBC micro:bit' }],
+        optionalServices: [UART_SERVICE]
+      });
+      log('選到：' + (device.name || '(無名稱)'));
+      device.removeEventListener('gattserverdisconnected', onDisconnected);
+      device.addEventListener('gattserverdisconnected', onDisconnected);
+
+      setMbStatus('wait', '連線中…');
+      var server = await device.gatt.connect();
+      log('GATT 已連線，尋找 UART 服務…');
+      var service = await server.getPrimaryService(UART_SERVICE);
+      var chars;
+      try {
+        chars = await service.getCharacteristics();
+      } catch (e) {
+        log('getCharacteristics 失敗，改逐一取得：' + e.message);
+        chars = [];
+        for (var uuid of [UART_CHAR_A, UART_CHAR_B]) {
+          try { chars.push(await service.getCharacteristic(uuid)); } catch (e2) { log('取不到 ' + uuid.slice(0, 8)); }
+        }
+      }
+      var picked = pickChars(chars);
+      if (!picked.write) throw new Error('找不到可寫入的 UART 特徵值');
+      rxChar = picked.write;
+      notifyChar = picked.notify;
+      log('寫入用特徵值：' + rxChar.uuid.slice(0, 8));
+
+      if (notifyChar) {
+        try {
+          await notifyChar.startNotifications();
+          notifyChar.addEventListener('characteristicvaluechanged', function (ev) {
+            var txt = new TextDecoder().decode(ev.target.value);
+            log('micro:bit 回傳：' + JSON.stringify(txt));
+          });
+          log('已開啟 micro:bit 回傳通知');
+        } catch (e) {
+          log('開啟回傳通知失敗（不影響送指令）：' + e.message);
+        }
+      }
+
+      setMbStatus('ok', '已連線：' + (device.name || 'micro:bit'));
+      $('btnDisconnect').disabled = false;
+      lastSentCmd = null;
+      queueCmd('S');
+    } catch (e) {
+      log('連線失敗：' + (e && e.name ? e.name + ' ' : '') + (e && e.message ? e.message : e));
+      setMbStatus('bad', '連線失敗（看偵錯紀錄）');
+      $('btnConnect').disabled = false;
+    }
+  }
+
+  function disconnect() {
+    if (device && device.gatt && device.gatt.connected) {
+      queueCmd('S');
+      setTimeout(function () { try { device.gatt.disconnect(); } catch (e) {} }, 200);
+    }
+  }
+
+  // 送指令：同一時間只寫一筆，忙碌時只保留最新指令，避免塞爆
+  function queueCmd(cmd) {
+    $('bigCmd').textContent = CMD_LABEL[cmd] || cmd;
+    highlightPad(cmd);
+    if (!rxChar) return;
+    pendingCmd = cmd;
+    pump();
+  }
+
+  async function pump() {
+    if (writing || pendingCmd === null || !rxChar) return;
+    var cmd = pendingCmd;
+    pendingCmd = null;
+    if (cmd === lastSentCmd) return;
+    writing = true;
+    try {
+      var data = new TextEncoder().encode(cmd + '\n');
+      if (rxChar.properties.write && rxChar.writeValueWithResponse) {
+        await rxChar.writeValueWithResponse(data);
+      } else if (rxChar.properties.writeWithoutResponse && rxChar.writeValueWithoutResponse) {
+        await rxChar.writeValueWithoutResponse(data);
+      } else {
+        await rxChar.writeValue(data);
+      }
+      lastSentCmd = cmd;
+      log('送出：' + cmd);
+    } catch (e) {
+      log('送出失敗：' + (e && e.message ? e.message : e));
+    } finally {
+      writing = false;
+      if (pendingCmd !== null) pump();
+    }
+  }
+
+  // ---- 備援方向按鈕（按住送方向，放開送停止）----
+  var padCmd = null;
+  function highlightPad(cmd) {
+    var btns = document.querySelectorAll('#pad button');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', btns[i].getAttribute('data-cmd') === cmd && cmd !== 'S');
+    }
+  }
+  function padDown(ev) {
+    ev.preventDefault();
+    var cmd = this.getAttribute('data-cmd');
+    padCmd = cmd;
+    queueCmd(cmd);
+  }
+  function padUp(ev) {
+    ev.preventDefault();
+    if (padCmd !== null) { padCmd = null; queueCmd('S'); }
+  }
+  var padBtns = document.querySelectorAll('#pad button');
+  for (var i = 0; i < padBtns.length; i++) {
+    padBtns[i].addEventListener('pointerdown', padDown);
+    padBtns[i].addEventListener('pointerup', padUp);
+    padBtns[i].addEventListener('pointercancel', padUp);
+    padBtns[i].addEventListener('pointerleave', padUp);
+    padBtns[i].addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+
+  // ---- 遊戲手把 ----
+  var BTN_NAMES = ['A/✕', 'B/○', 'X/□', 'Y/△', 'LB', 'RB', 'LT', 'RT', '選擇', '開始', 'L3', 'R3', '上', '下', '左', '右', '主頁'];
+  var gpIndex = null;
+  var gpCmd = 'S';
+  var keysBuilt = 0;
+
+  window.addEventListener('gamepadconnected', function (e) {
+    log('偵測到手把：' + e.gamepad.id + '（mapping=' + (e.gamepad.mapping || '無') + '）');
+    gpIndex = e.gamepad.index;
+  });
+  window.addEventListener('gamepaddisconnected', function (e) {
+    log('手把已移除：' + e.gamepad.id);
+    if (gpIndex === e.gamepad.index) {
+      gpIndex = null;
+      if (gpCmd !== 'S' && padCmd === null) queueCmd('S');
+      gpCmd = 'S';
+    }
+  });
+
+  function buildKeys(n) {
+    var box = $('keys');
+    box.innerHTML = '';
+    for (var i = 0; i < n; i++) {
+      var k = document.createElement('span');
+      k.className = 'key';
+      k.id = 'key' + i;
+      k.textContent = BTN_NAMES[i] || ('鍵' + i);
+      box.appendChild(k);
+    }
+    keysBuilt = n;
+  }
+
+  function pressed(b) { return b && (b.pressed || b.value > 0.5); }
+
+  function readDirection(gp) {
+    var b = gp.buttons;
+    // 標準配置：12 上、13 下、14 左、15 右
+    if (pressed(b[12])) return 'U';
+    if (pressed(b[13])) return 'D';
+    if (pressed(b[14])) return 'L';
+    if (pressed(b[15])) return 'R';
+    var x = gp.axes[0] || 0, y = gp.axes[1] || 0;
+    if (Math.abs(x) < STICK_DEADZONE && Math.abs(y) < STICK_DEADZONE) return 'S';
+    if (Math.abs(x) > Math.abs(y)) return x > 0 ? 'R' : 'L';
+    return y > 0 ? 'D' : 'U';
+  }
+
+  function poll() {
+    if (hasGp) {
+      var list = navigator.getGamepads() || [];
+      var gp = null;
+      if (gpIndex !== null) gp = list[gpIndex];
+      if (!gp) {
+        for (var i = 0; i < list.length; i++) { if (list[i]) { gp = list[i]; gpIndex = gp.index; break; } }
+      }
+      if (gp) {
+        setDot('dotGp', 'ok');
+        $('txtGp').textContent = '已偵測：' + gp.id;
+        if (keysBuilt !== gp.buttons.length) buildKeys(gp.buttons.length);
+        for (var j = 0; j < gp.buttons.length; j++) {
+          var el = $('key' + j);
+          if (el) el.classList.toggle('on', pressed(gp.buttons[j]));
+        }
+        var dir = readDirection(gp);
+        if (dir !== gpCmd) {
+          gpCmd = dir;
+          if (padCmd === null) queueCmd(dir);
+        }
+      } else {
+        setDot('dotGp', '');
+        $('txtGp').textContent = '尚未偵測到手把（請先按手把上任一顆按鈕）';
+      }
+    }
+    requestAnimationFrame(poll);
+  }
+  requestAnimationFrame(poll);
+
+  // ---- 按鈕 ----
+  $('btnConnect').addEventListener('click', connect);
+  $('btnDisconnect').addEventListener('click', disconnect);
+  $('btnClear').addEventListener('click', function () { logBox.textContent = ''; });
+  if (!hasBt) $('btnConnect').disabled = true;
+  setMbStatus('', '尚未連線');
+})();
+</script>
+</body>
+</html>
